@@ -20,8 +20,8 @@ function installChecker(){
       for(const r of data.leaders){
         const row=rows.insertRow(),details=element('details','');
         const audit=element('a','Inspect trades');
-        audit.href='#strategy-trades/'+r.id;audit.target='_blank';audit.rel='noopener';
-        audit.setAttribute('aria-label','Inspect trades for '+r.name+' (opens in a new tab)');
+        audit.href='#strategy-trades/'+r.id;
+        audit.setAttribute('aria-label','Inspect trades for '+r.name);
         details.append(element('summary',r.name),element('p',r.parameters.join(' | ')),audit);
         row.insertCell().append(details);
         for(const value of [r.timeframe+'m',r.score.toFixed(2),r.net.toFixed(2)+'%',r.worst.toFixed(2)+'%',r.dd.toFixed(2)+'%',r.trades,(100*r.wins/r.trades).toFixed(1)+'%'])row.insertCell().textContent=value;

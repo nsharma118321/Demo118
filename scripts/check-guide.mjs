@@ -10,8 +10,9 @@ for(const path of ['/','/guest/']){
  assert.match(html,/id="strategy-trades-title"/);
  assert.match(html,/id="strategy-trades-ledger"/);
  const script=await (await get(path+'app.js','test')).text();
- assert.match(script,/audit\.href='#strategy-trades\/'\+r\.id;audit\.target='_blank'/);
+ assert.match(script,/audit\.href='#strategy-trades\/'\+r\.id;/);
  assert.match(script,/post\('validation-audit',\{candidateId:id\}\)/);
+ assert.doesNotMatch(script,/audit\.target/);
  new Function(script);
 }
 console.log('Both dashboard headers, guide content, scripts and guest gate passed.');
