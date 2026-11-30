@@ -1,0 +1,18 @@
+﻿import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {archiveAction} from '../worker/archives.js';
+const sql=new DatabaseSync(':memory:');
+for(const f of ['0002_archives','0005_delete_attempts'])sql.exec(readFileSync('drizzle/'+f+'.sql','utf8'));
+const DB={prepare(q){return {bind(...a){return {first:()=>sql.prepare(q).get(...a),run:()=>({meta:sql.prepare(q).run(...a)})};}};},batch(stmts){for(const s of stmts)s.run();}};
+const removed=[],env={DB,BUCKET:{delete:k=>removed.push(k)},RICH_ARCHIVE_DELETE_PASSWORD:crypto.randomUUID()};
+const id='fixture',scope='pandamami';
+sql.prepare("INSERT INTO stock_archives(id,scope,name,bytes,upload_id,phase,summary) VALUES (?,?,?,?,?,'saved','{}')").run(id,scope,'fixture.zip',64,'u');
+const act=(password,who=scope)=>archiveAction({operation:'data-delete',id,password},env,who);
+await assert.rejects(act(env.RICH_ARCHIVE_DELETE_PASSWORD,'owner'));
+for(let n=0;n<8;n++)assert.equal((await act('wrong')).status,403);
+assert.equal((await act('wrong')).status,429);assert.deepEqual(removed,[]);
+sql.exec('UPDATE archive_delete_attempts SET window=0');
+assert.equal((await act(env.RICH_ARCHIVE_DELETE_PASSWORD)).status,200);
+assert.deepEqual(removed,['pandamami/fixture']);assert.equal(sql.prepare('SELECT count(*) AS n FROM stock_archives').get().n,0);
+console.log('Archive password, scope, retry limit and deletion passed.');

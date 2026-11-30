@@ -1,0 +1,42 @@
+﻿import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {paperAction,paperParse,paperUpdate} from '../worker/paper.js';
+import {experiment} from '../worker/search.js';
+
+const sql=new DatabaseSync(':memory:');
+sql.exec(readFileSync('drizzle/0004_paper.sql','utf8'));
+sql.exec('CREATE TABLE checker_scores(experiment TEXT,id INTEGER,score REAL)');
+sql.prepare('INSERT INTO checker_scores VALUES (?,?,?)').run(experiment,0,5);
+const DB={prepare:q=>({bind:(...args)=>({first:()=>sql.prepare(q).get(...args),all:()=>({results:sql.prepare(q).all(...args)}),run:()=>({meta:sql.prepare(q).run(...args)})})})};
+const call=(operation,inputs={},scope='guest')=>paperAction({operation,...inputs},{DB},scope);
+const header='timestamp,open,high,low,close,volume\n';
+const start=Date.UTC(2026,0,5,9),frame=180000;
+const csv=(t)=>header+new Date(t).toISOString().replace('.000','')+',100,102,99,101,1000';
+const realNow=Date.now;
+let now=start;Date.now=()=>now;
+try{
+ const list=await call('paper-list');assert.equal(list.candidates.length,1);
+ const trial=await call('paper-enroll',{candidateId:0,symbol:'EX:Test',csv:csv(start-frame)});
+ assert.equal(trial.fills.length,0);assert.equal(trial.seedCount,1);assert.equal(trial.forwardBars,0);
+ await assert.rejects(call('paper-read',{id:trial.id},'owner'));
+ await assert.rejects(call('paper-append',{id:trial.id,csv:csv(start+frame)}));
+ now=start+2*frame;
+ const response=await call('paper-append',{id:trial.id,csv:csv(start+frame)});
+ assert.equal(response.forwardBars,1);
+ assert.equal((await call('paper-append',{id:trial.id,csv:csv(start+frame)})).barCount,2);
+ await assert.rejects(call('paper-append',{id:trial.id,csv:csv(start+frame).replace('102','108')}));
+ await assert.rejects(call('paper-append',{id:trial.id,csv:csv(start-3*frame)}));
+ assert.throws(()=>paperParse(csv(start).replace('2026-01-05','2026-02-30'),3,now+365*86400000));
+ now+=10*frame;assert.match((await call('paper-read',{id:trial.id})).feed,/No recent/);
+ const state=JSON.parse(sql.prepare('SELECT state FROM paper_trials').get().state);
+ state.decision={recorded:start+2*frame+2000,signalClose:start+2*frame,long:true,flags:[true],reference:101};
+ paperUpdate(state,[[start+2*frame,100,102,99,101,10]],start+3*frame);
+ assert.equal(state.fills.length,0);assert.ok(state.decision);
+ paperUpdate(state,[[start+3*frame,101,103,99,102,10]],start+4*frame);
+ assert.equal(state.fills.length,1);assert.ok(state.fills[0].time>state.fills[0].decisionUtc);
+ state.decision={recorded:start+4*frame+1000,signalClose:start+4*frame,long:false,flags:[false],reference:102};
+ paperUpdate(state,[[start+5*frame,110,111,109,110,10]],start+6*frame);
+ assert.equal(state.fills.length,2);assert.ok(state.fills[1].netAmount>0);assert.equal(state.units,0);
+ console.log('Paper enrollment, scope, feed freshness, optimistic replay, future fills, and closed P&L passed.');
+}finally{Date.now=realNow;}

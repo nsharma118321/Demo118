@@ -1,0 +1,3 @@
+﻿CREATE TABLE checker_scores (experiment TEXT NOT NULL, id INTEGER NOT NULL, net REAL NOT NULL, dd REAL NOT NULL, worst REAL NOT NULL, trades INTEGER NOT NULL, wins INTEGER NOT NULL, score REAL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(experiment,id));
+CREATE INDEX checker_rank ON checker_scores(experiment,score DESC,id);
+CREATE TABLE strategy_discoveries (url TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, rules TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);

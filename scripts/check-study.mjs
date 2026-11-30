@@ -1,0 +1,12 @@
+﻿import assert from 'node:assert/strict';
+import {auditCandidate,runWindow} from '../worker/validation.js';
+import {evaluate} from '../worker/search.js';
+const audit=auditCandidate(109,118);
+assert.ok(audit.ledger.length);
+assert.equal(audit.ledger.length,audit.metrics.trades);
+assert.ok(audit.ledger.every(t=>t.entrySignalTime<=t.entryTime && t.exitTime>=t.entryTime && t.entrySignals.every(s=>Object.keys(s.values).length)));
+assert.ok(Math.abs(audit.ledger.reduce((s,t)=>s+t.netAmount,0)/1000-audit.metrics.net)<1e-8);
+assert.equal(audit.comparisons.length,5);
+const all=[118,811,3079].map(seed=>auditCandidate(109,seed));
+assert.ok(Math.abs(all.reduce((s,r)=>s+r.metrics.net/3,0)-evaluate(109).net)<1e-8);
+console.log('Saved screening convention, trade attribution, indicator readings and component comparisons passed.');
