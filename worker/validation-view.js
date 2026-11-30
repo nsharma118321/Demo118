@@ -84,7 +84,43 @@ function installValidation(){
     try{const {audit}=await post('validation-audit',{candidateId:id});if(request===auditRequest)renderAudit(audit,'Synthetic screening replay');}
     catch(e){if(request===auditRequest)auditBody.replaceChildren(el('p','Trade inspection unavailable. '+e.message));}
   }
-  window.addEventListener('rich-audit',e=>openAudit(e.detail));
+  const tradesTitle=byId('strategy-trades-title'), tradesLedger=byId('strategy-trades-ledger');
+  let tradesRequest=0;
+  async function loadTradePage(){
+    const request=++tradesRequest;
+    if(!location.hash.startsWith('#strategy-trades/'))return;
+    const match=location.hash.match(/^#strategy-trades\/(\d+)$/);
+    const id=match?Number(match[1]):NaN;
+    tradesTitle.textContent='Strategy trades';
+    if(!Number.isSafeInteger(id)){
+      tradesLedger.replaceChildren(el('p','This strategy link is invalid.'));
+      return;
+    }
+    const loading=el('p','Loading strategy trades…');loading.setAttribute('role','status');
+    tradesLedger.replaceChildren(loading);
+    try{
+      const {audit}=await post('validation-audit',{candidateId:id});
+      if(request!==tradesRequest)return;
+      tradesTitle.textContent=audit.name+' · '+audit.timeframe+'m';
+      tradesLedger.replaceChildren(el('h2','Trades'),el('p',audit.parameters.join(' · ')),
+        el('p','Synthetic screening replay · '+audit.symbol+' · Seed '+audit.seed+
+          ' · Simulated minutes '+minute(audit.from)+'–'+minute(audit.to)));
+      if(!audit.ledger.length){
+        tradesLedger.append(el('p','No trades closed in this window.'));
+        return;
+      }
+      const detail=el('div');
+      const rows=audit.ledger.map((trade,index)=>[
+        index+1,minute(trade.entryTime),numeric(trade.entryPrice),minute(trade.exitTime),numeric(trade.exitPrice),
+        pct(trade.netPct),trade.exitReason,
+        action('Details',()=>inspectTrade(detail,audit,trade,index))
+      ]);
+      tradesLedger.append(table(['Trade','Entry minute','Entry price','Exit minute','Exit price','Net return','Exit reason','Inspection'],rows),detail);
+    }catch(error){
+      if(request===tradesRequest)tradesLedger.replaceChildren(el('p','Trade inspection unavailable. '+error.message));
+    }
+  }
+  window.addEventListener('hashchange',loadTradePage);loadTradePage();
   function renderStudy(){
     studyBody.replaceChildren();
     if(!study){status.textContent='No frozen study yet.';return;}

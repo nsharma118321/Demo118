@@ -7,7 +7,12 @@ for(const path of ['/','/guest/']){
  assert.match(html,/href="#strategies">Strategies<\/a><a id="data-nav" href="#historical-data">Historical data<\/a><span class="dataset">Synthetic data/);
  assert.equal(html.split('<dt>Indicators and data</dt>').length-1,20);
  assert.equal(html.split('<dt>Profit target</dt>').length-1,20);
- new Function(await (await get(path+'app.js','test')).text());
+ assert.match(html,/id="strategy-trades-title"/);
+ assert.match(html,/id="strategy-trades-ledger"/);
+ const script=await (await get(path+'app.js','test')).text();
+ assert.match(script,/audit\.href='#strategy-trades\/'\+r\.id;audit\.target='_blank'/);
+ assert.match(script,/post\('validation-audit',\{candidateId:id\}\)/);
+ new Function(script);
 }
 console.log('Both dashboard headers, guide content, scripts and guest gate passed.');
 

@@ -19,7 +19,11 @@ function installChecker(){
       const rows=document.getElementById('checker-rows');rows.replaceChildren();
       for(const r of data.leaders){
         const row=rows.insertRow(),details=element('details','');
-        details.append(element('summary',r.name),element('p',r.parameters.join(' | ')));const audit=element("button","Inspect trades");audit.type="button";audit.onclick=()=>window.dispatchEvent(new CustomEvent("rich-audit",{detail:r.id}));details.append(audit);row.insertCell().append(details);
+        const audit=element('a','Inspect trades');
+        audit.href='#strategy-trades/'+r.id;audit.target='_blank';audit.rel='noopener';
+        audit.setAttribute('aria-label','Inspect trades for '+r.name+' (opens in a new tab)');
+        details.append(element('summary',r.name),element('p',r.parameters.join(' | ')),audit);
+        row.insertCell().append(details);
         for(const value of [r.timeframe+'m',r.score.toFixed(2),r.net.toFixed(2)+'%',r.worst.toFixed(2)+'%',r.dd.toFixed(2)+'%',r.trades,(100*r.wins/r.trades).toFixed(1)+'%'])row.insertCell().textContent=value;
       }
       if(!data.leaders.length){const cell=rows.insertRow().insertCell();cell.colSpan=8;cell.textContent='No configurations meet the minimum trade count yet.';}
