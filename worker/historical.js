@@ -1,4 +1,15 @@
-﻿// Price files may contain several symbols. Each starts with its own simulation capital.
+import { researchStrategies } from './signals.js';
+import { positions, scorePath } from './search.js';
+
+const historicalRules = new Map(researchStrategies.flatMap(rule => rule.variants.map((variant,index) => [
+  'research:'+rule.id+':'+index,
+  {name:rule.name, variant, needsVolume:rule.id==='bollinger-ii'}
+])));
+const historicalCatalog = Array.from(historicalRules, ([id,rule]) => ({
+  id, name:rule.name, parameters:rule.variant.label
+}));
+
+// Price files may contain several symbols. Each starts with its own simulation capital.
 function historicalBacktest(path, text, config, simulate, worksheetRows) {
   const maxRows = 150000;
   if (!worksheetRows && (typeof text !== 'string' || text.length > 24 * 1024 * 1024))
@@ -69,10 +80,11 @@ function historicalBacktest(path, text, config, simulate, worksheetRows) {
     if(fields.volume==null)lackedVolume=true;
     if(!groups.has(symbol)){
       if(groups.size>=1024)throw Error(path+': split files containing over 1,024 symbols.');
-      groups.set(symbol,{bars:[],zoned});
+      groups.set(symbol,{bars:[],zoned,hasVolume:false});
     }
     const group=groups.get(symbol);
     if(group.zoned!==zoned)fail(row,'mixed timezone-aware and timezone-free timestamps for '+symbol+'.');
+    group.hasVolume ||= volume>0;
     group.bars.push({time,open,high,low,close,volume});
   }
   function delimited() {
@@ -128,10 +140,10 @@ function historicalBacktest(path, text, config, simulate, worksheetRows) {
   else throw Error(path+': supported price files are CSV, TSV, delimited TXT, JSON and JSON Lines.');
   if(!count)throw Error(path+': no price rows found.');
   const warnings=[];
-  if(lackedVolume)warnings.push('At least one series has no volume column. The selected price-based rules use OHLC.');
+  if(lackedVolume)warnings.push('At least one series has no volume column. Rules requiring volume are skipped for those series.');
   if([...groups.values()].some(g=>!g.zoned))warnings.push('Timezone-free dates and times are shown in their original market clock. Numeric day-first dates use DD/MM/YYYY.');
   const series=[];
-  for(const [symbol,{bars,zoned}] of groups){
+  for(const [symbol,{bars,zoned,hasVolume}] of groups){
     bars.sort((a,b)=>a.time-b.time);
     const deltas=new Map();
     for(let i=1;i<bars.length;i++){
@@ -144,14 +156,28 @@ function historicalBacktest(path, text, config, simulate, worksheetRows) {
     let gaps=0;for(const [d,freq] of deltas)if(d>step)gaps+=freq;
     const display=t=>new Date(t).toISOString().replace(/Z$/,zoned?'Z':'');
     const record={symbol,bars:bars.length,from:display(bars[0].time),to:display(bars.at(-1).time),intervalMinutes:step==null?null:step/60000,gaps,results:[]};
-    if(bars.length<config.slow+3)record.warning='Needs at least '+(config.slow+3)+' candles for these lookbacks.';
-    else for(const strategy of config.selected){
-      const {name,roi,drawdown,trades,winRate}=simulate(bars,strategy,config);
-      record.results.push({strategy,name,roi,drawdown,trades:trades.length,winRate});
+    const market = {bars, positions:new Map()};
+    for(const strategy of config.selected){
+      const rule=historicalRules.get(strategy);
+      if(rule){
+        const settings=rule.variant.label;
+        if(rule.needsVolume&&!hasVolume){
+          record.results.push({strategy,name:rule.name,parameters:settings,skipped:'Requires positive volume data.'});
+          continue;
+        }
+        const score=scorePath(bars,[positions(market,rule.variant)],1,{fee:config.costBps/10000,capital:config.capital,wholeUnits:true});
+        record.results.push({strategy,name:rule.name,parameters:settings,roi:score.net/100,
+          drawdown:score.dd/100,trades:score.trades,winRate:score.trades?score.wins/score.trades:null});
+      }else if(bars.length<config.slow+3){
+        record.warning='The three configurable strategies need at least '+(config.slow+3)+' candles for these lookbacks.';
+      }else{
+        const {name,roi,drawdown,trades,winRate}=simulate(bars,strategy,config);
+        record.results.push({strategy,name,roi,drawdown,trades:trades.length,winRate});
+      }
     }
     series.push(record);
   }
   return {path,rows:count,series,warnings};
 }
-export { historicalBacktest };
+export { historicalBacktest, historicalCatalog };
 

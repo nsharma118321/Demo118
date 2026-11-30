@@ -1,5 +1,5 @@
 import { workbookTables } from './workbook.js';
-import { historicalBacktest } from './historical.js';
+import { historicalBacktest, historicalCatalog } from './historical.js';
 ﻿const partBytes=8*1024*1024, maxArchiveBytes=2*1024**3;
 const archiveType='application/vnd.rich.zip-part';
 class ArchiveError extends Error{}
@@ -160,7 +160,7 @@ async function archiveAction(input,env,scope,simulator){
     });
     if(input.operation==='data-members')return Response.json({members});
     demand(selected,'Choose a file in this archive.');
-    const config=simulator.settings({...input,seed:0});delete config.seed;
+    const config=simulator.settings({...input,seed:0},['crossover','breakout','momentum',...historicalCatalog.map(rule=>rule.id)]);delete config.seed;
     demand(!memberIssue(selected),memberIssue(selected));
     const bytes=await readMemberBytes(bucket,key,selected);
     const result=(selected.ext==='XLSX'||selected.ext==='XLSV')

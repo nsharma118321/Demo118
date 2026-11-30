@@ -1,3 +1,5 @@
+import { historicalCatalog } from './historical.js';
+import { researchExcluded } from './signals.js';
 import { installHistorical } from './historical-view.js';
 import { archiveType, ArchiveError, archiveAction, uploadPart } from './archives.js';
 import { dataPanel, installData } from './data-view.js';
@@ -70,10 +72,10 @@ function simulate(bars, strategy, settings) {
     winRate: trades.length ? trades.filter(t => t.net > 0).length / trades.length : null};
 }
 
-function settings(input) {
+function settings(input, available = Object.keys(strategies)) {
   const {selected, seed, capital, costBps, fast, slow} = input;
-  if (!Array.isArray(selected) || !selected.length || selected.length > 3 ||
-      new Set(selected).size !== selected.length || selected.some(x => !Object.hasOwn(strategies, x))) {
+  if (!Array.isArray(selected) || !selected.length || selected.length > available.length ||
+      new Set(selected).size !== selected.length || selected.some(x => !available.includes(x))) {
     throw new Error("Select one or more available strategies.");
   }
   const bounded = (x, min, max) => Number.isInteger(x) && x >= min && x <= max;
@@ -248,7 +250,7 @@ showSection();
 (${installChecker.toString()})();
 (${installValidation.toString()})();
 (${installPaper.toString()})();
-(${installHistorical.toString()})();
+(${installHistorical.toString()})(${JSON.stringify(historicalCatalog)},${JSON.stringify(researchExcluded)});
 (${installData.toString()})();
 history(true).catch(error => { byId("status").textContent = error.message; });
 `;

@@ -1,4 +1,4 @@
-﻿function installHistorical(){
+﻿function installHistorical(catalog,excluded){
   const make=(tag,text)=>{const item=document.createElement(tag);if(text!==undefined)item.textContent=text;return item;};
   const post=(operation,fields)=>api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation,...fields})});
   const percent=value=>Number.isFinite(value)?(value*100).toFixed(2)+'%':'—';
@@ -32,10 +32,29 @@
     files.required=false;fileLabel.append(files);
     const fields=make('fieldset'),choices=[];
     fields.append(make('legend','Strategies'));
-    for(const [value,title] of [['crossover','Moving-average crossover'],['breakout','Price-channel breakout'],['momentum','Price momentum']]){
-      const label=make('label'),input=make('input');label.className='check';input.type='checkbox';input.value=value;input.checked=true;
-      label.append(input,document.createTextNode(' '+title));fields.append(label);choices.push(input);
+    function addChoice(parent,value,title){
+      const label=make('label'),input=make('input');
+      label.className='check';input.type='checkbox';input.value=value;input.checked=true;
+      label.append(input,document.createTextNode(' '+title));parent.append(label);choices.push(input);
     }
+    for(const [value,title] of [['crossover','Moving-average crossover'],['breakout','Price-channel breakout'],['momentum','Price momentum']]){
+      addChoice(fields,value,title);
+    }
+    const research=make('details');
+    research.append(make('summary','Strategy Checker rules ('+catalog.length+' configurations)'),
+      make('p','Each rule runs individually at the interval in the uploaded data. Lookbacks below apply to the three configurable rules above.'));
+    for(const rule of catalog)addChoice(research,rule.id,rule.name+' · '+rule.parameters);
+    const unavailable=make('details'),reasons=make('ul');
+    unavailable.append(make('summary','Rules unavailable in Historical Data'),reasons);
+    for(const rule of excluded)reasons.append(make('li',rule.name+' · '+rule.reason));
+    const toggle=make('button','Clear all strategies');toggle.type='button';
+    function updateToggle(){toggle.textContent=choices.every(input=>input.checked)?'Clear all strategies':'Select all strategies';}
+    toggle.onclick=()=>{
+      const selectAll=!choices.every(input=>input.checked);
+      for(const input of choices)input.checked=selectAll;
+      updateToggle();
+    };
+    fields.onchange=updateToggle;fields.append(toggle,research,unavailable);
     const numbers=make('div');numbers.className='inputs';
     for(const [key,title,value,min,max] of [['capital','Starting capital',100000,1000,10000000],['costBps','Cost per side (bps)',5,0,100],['fast','Fast lookback',8,2,60],['slow','Slow lookback',24,3,160]]){
       const label=make('label',title),input=make('input');
@@ -84,10 +103,14 @@
         if(series.warning)metrics.append(make('p',series.warning));
         if(!series.results.length)return;
         const wrap=make('div'),table=make('table'),row=table.createTHead().insertRow();wrap.className='table-wrap';
-        for(const title of ['Strategy','Net return','Max drawdown','Trades','Win rate']){const th=make('th',title);th.scope='col';row.append(th);}
+        for(const title of ['Strategy','Settings','Net return','Max drawdown','Trades','Win rate']){const th=make('th',title);th.scope='col';row.append(th);}
         const body=table.createTBody();
         for(const r of series.results){
-          const tr=body.insertRow();for(const value of [r.name,percent(r.roi),percent(r.drawdown),String(r.trades),percent(r.winRate)])tr.insertCell().textContent=value;
+          const tr=body.insertRow();
+          const values=r.skipped
+            ? [r.name,r.parameters||'—',r.skipped,'—','—','—']
+            : [r.name,r.parameters||'Custom lookbacks',percent(r.roi),percent(r.drawdown),String(r.trades),percent(r.winRate)];
+          for(const value of values)tr.insertCell().textContent=value;
         }
         wrap.append(table);metrics.append(wrap);
       }

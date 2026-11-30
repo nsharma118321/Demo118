@@ -44,18 +44,22 @@ function positions(m,v){
   }
   return m.positions.get(v);
 }
-function scorePath(bars,states,start){
-  let cash=1,units=0,entry=0,peak=1,drawdown=0,wins=0,trades=0;
-  const fee=.0005;
+function scorePath(bars,states,start,{fee=.0005,capital=1,wholeUnits=false}={}){
+  let cash=capital,units=0,entry=0,peak=capital,drawdown=0,wins=0,trades=0;
   function exit(price){const value=units*price*(1-fee);cash+=value;wins+=Number(value>entry);trades++;units=0;}
   for(let i=start;i<bars.length;i++){
     const {open,close}=bars[i], long=states.every(s=>s[i-1]);
     if(units&&!long)exit(open);
-    else if(!units&&long){entry=.95*cash;cash-=entry;units=entry/(open*(1+fee));}
+    else if(!units&&long){
+      const budget=.95*cash, unitCost=open*(1+fee);
+      units=wholeUnits?Math.floor(budget/unitCost):budget/unitCost;
+      entry=wholeUnits?units*unitCost:budget;
+      cash-=entry;
+    }
     if(i===bars.length-1 && units)exit(close);
     const equity=cash+units*close;peak=Math.max(peak,equity);drawdown=Math.max(drawdown,1-equity/peak);
   }
-  return {net:100*(cash-1),dd:100*drawdown,trades,wins};
+  return {net:100*(cash/capital-1),dd:100*drawdown,trades,wins};
 }
 function evaluate(id){
   const c=candidate(id);
